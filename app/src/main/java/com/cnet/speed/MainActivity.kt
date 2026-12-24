@@ -2,69 +2,30 @@
 package com.cnet.speed
 
 import android.app.Activity
+import android.app.Service
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.net.TrafficStats
-import android.provider.Settings
-import android.content.Intent
-import android.net.Uri
-import android.graphics.PixelFormat
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.TextView
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.graphics.Color
 
 class MainActivity : Activity() {
 
-    private val handler = Handler(Looper.getMainLooper())
-    private var windowManager: WindowManager? = null
-    private var speedView: TextView? = null
-
-    private var lastRx = 0L
-    private var lastTx = 0L
-
-    private val updater = object : Runnable {
-        override fun run() {
-
-            val rx = TrafficStats.getTotalRxBytes()
-            val tx = TrafficStats.getTotalTxBytes()
-
-            if (lastRx >= 0 && lastTx >= 0) {
-                val down = (rx - lastRx) / 1024.0
-                val up = (tx - lastTx) / 1024.0
-
-                speedView?.text =
-                    "↓ ${formatSpeed(down)} ↑ ${formatSpeed(up)}"
-            }
-
-            lastRx = rx
-            lastTx = tx
-
-            handler.postDelayed(this, 1000)
-        }
-    }
-
-    private fun formatSpeed(speed: Double): String {
-        return if (speed >= 1024) {
-            String.format("%.2f MB/s", speed / 1024)
-        } else {
-            String.format("%.1f KB/s", speed)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        createMainScreen()
-    }
-
-    private fun createMainScreen() {
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(30, 40, 30, 40)
+            setPadding(40, 50, 40, 40)
             setBackgroundColor(Color.WHITE)
         }
 
@@ -74,99 +35,112 @@ class MainActivity : Activity() {
             setTextColor(Color.BLACK)
         }
 
-        val enableButton = Button(this).apply {
+        val enable = Button(this).apply {
             text = "Enable Speed Display"
         }
 
-        val disableButton = Button(this).apply {
+        val disable = Button(this).apply {
             text = "Disable Speed Display"
         }
 
         layout.addView(title)
-        layout.addView(enableButton)
-        layout.addView(disableButton)
-
+        layout.addView(enable)
+        layout.addView(disable)
         setContentView(layout)
 
-        enableButton.setOnClickListener {
-            if (Settings.canDrawOverlays(this)) {
-                showSpeed()
+        enable.setOnClickListener {
+            val intent = Intent(this, SpeedService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
             } else {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(intent)
+                startService(intent)
             }
         }
 
-        disableButton.setOnClickListener {
-            removeSpeed()
+        disable.setOnClickListener {
+            stopService(Intent(this, SpeedService::class.java))
+        }
+    }
+}
+
+class SpeedService : Service() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastTotal = 0L
+
+    private val updater = object : Runnable {
+        override fun run() {
+            val total = TrafficStats.getTotalRxBytes() +
+                    TrafficStats.getTotalTxBytes()
+
+            val speed = if (lastTotal > 0) {
+                (total - lastTotal).coerceAtLeast(0) / 1024.0
+            } else {
+                0.0
+            }
+
+            lastTotal = total
+
+            val value = if (speed >= 1024) {
+                String.format("%.2f MB/s", speed / 1024)
+            } else {
+                String.format("%.1f KB/s", speed)
+            }
+
+            val manager =
+                getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
+            val notification = Notification.Builder(this@SpeedService, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+                .setContentTitle(value)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build()
+
+            manager.notify(NOTIFICATION_ID, notification)
+
+            handler.postDelayed(this, 1000)
         }
     }
 
-    private fun showSpeed() {
+    override fun onCreate() {
+        super.onCreate()
 
-        if (speedView != null) return
-
-        windowManager =
-            getSystemService(WINDOW_SERVICE) as WindowManager
-
-        val overlay = TextView(this).apply {
-            text = "↓ 0 KB/s ↑ 0 KB/s"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.BLACK)
-            setPadding(10, 7, 10, 7)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL,
+                "Network Speed",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager =
+                getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(channel)
         }
 
-        speedView = overlay
+        lastTotal = TrafficStats.getTotalRxBytes() +
+                TrafficStats.getTotalTxBytes()
 
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT
+        startForeground(
+            NOTIFICATION_ID,
+            Notification.Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+                .setContentTitle("0 KB/s")
+                .setOngoing(true)
+                .build()
         )
 
-        params.gravity = Gravity.TOP or Gravity.END
-        params.x = 90
-        params.y = 10
-
-        try {
-            windowManager?.addView(overlay, params)
-
-            lastRx = TrafficStats.getTotalRxBytes()
-            lastTx = TrafficStats.getTotalTxBytes()
-
-            handler.removeCallbacks(updater)
-            handler.post(updater)
-
-        } catch (e: Exception) {
-            speedView = null
-            e.printStackTrace()
-        }
-    }
-
-    private fun removeSpeed() {
-
-        handler.removeCallbacks(updater)
-
-        speedView?.let {
-            try {
-                windowManager?.removeView(it)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-
-        speedView = null
+        handler.post(updater)
     }
 
     override fun onDestroy() {
-        removeSpeed()
+        handler.removeCallbacks(updater)
         super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        private const val CHANNEL = "cnet_speed_channel"
+        private const val NOTIFICATION_ID = 101
     }
 }

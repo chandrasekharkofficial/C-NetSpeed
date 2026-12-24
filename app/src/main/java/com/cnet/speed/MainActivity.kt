@@ -1,12 +1,14 @@
 
 package com.cnet.speed
 
+import android.Manifest
 import android.app.Activity
 import android.app.Service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,6 +21,8 @@ import android.widget.TextView
 import android.graphics.Color
 
 class MainActivity : Activity() {
+
+    private val permissionRequestCode = 101
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,16 +53,49 @@ class MainActivity : Activity() {
         setContentView(layout)
 
         enable.setOnClickListener {
-            val intent = Intent(this, SpeedService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
+            startSpeedService()
         }
 
         disable.setOnClickListener {
             stopService(Intent(this, SpeedService::class.java))
+        }
+    }
+
+    private fun startSpeedService() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                permissionRequestCode
+            )
+            return
+        }
+
+        val intent = Intent(this, SpeedService::class.java)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode, permissions, grantResults
+        )
+
+        if (requestCode == permissionRequestCode &&
+            grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        ) {
+            startSpeedService()
         }
     }
 }
@@ -73,8 +110,8 @@ class SpeedService : Service() {
             val total = TrafficStats.getTotalRxBytes() +
                     TrafficStats.getTotalTxBytes()
 
-            val speed = if (lastTotal > 0) {
-                (total - lastTotal).coerceAtLeast(0) / 1024.0
+            val speed = if (lastTotal >= 0 && total >= lastTotal) {
+                (total - lastTotal) / 1024.0
             } else {
                 0.0
             }
@@ -112,22 +149,24 @@ class SpeedService : Service() {
                 "Network Speed",
                 NotificationManager.IMPORTANCE_LOW
             )
+
             val manager =
                 getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
             manager.createNotificationChannel(channel)
         }
 
         lastTotal = TrafficStats.getTotalRxBytes() +
                 TrafficStats.getTotalTxBytes()
 
-        startForeground(
-            NOTIFICATION_ID,
-            Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-                .setContentTitle("0 KB/s")
-                .setOngoing(true)
-                .build()
-        )
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setContentTitle("0 KB/s")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+
+        startForeground(NOTIFICATION_ID, notification)
 
         handler.post(updater)
     }

@@ -4,7 +4,7 @@
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="4dp"
+    android:padding="2dp"
     android:background="@android:color/transparent">
 
     <TextView
@@ -13,47 +13,55 @@
         android:layout_height="wrap_content"
         android:text="2 KB/s"
         android:textColor="#FFFFFF"
-        android:textSize="14sp"
-        android:textStyle="bold" />
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:includeFontPadding="false"/>
 
     <ImageView
         android:id="@+id/mobile_icon"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:layout_marginStart="10dp"
-        android:contentDescription="Mobile Data" />
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="6dp"
+        android:contentDescription="Mobile Data"/>
 
     <TextView
         android:id="@+id/mobile_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:text="62.1 MB"
+        android:layout_marginStart="3dp"
+        android:text="62.3 MB"
         android:textColor="#FFFFFF"
-        android:textSize="14sp" />
+        android:textSize="13sp"
+        android:maxLines="1"
+        android:includeFontPadding="false"/>
 
     <ImageView
         android:id="@+id/wifi_icon"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:layout_marginStart="10dp"
-        android:contentDescription="Wi-Fi" />
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="6dp"
+        android:contentDescription="Wi-Fi"/>
 
     <TextView
         android:id="@+id/wifi_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:text="230.6 MB"
+        android:layout_marginStart="3dp"
+        android:text="374.5 MB"
         android:textColor="#FFFFFF"
-        android:textSize="14sp" />
+        android:textSize="13sp"
+        android:maxLines="1"
+        android:includeFontPadding="false"/>
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="6dp"
         android:text="Today"
         android:textColor="#BBBBBB"
-        android:textSize="11sp" />
+        android:textSize="10sp"
+        android:maxLines="1"
+        android:includeFontPadding="false"/>
 
 </LinearLayout>

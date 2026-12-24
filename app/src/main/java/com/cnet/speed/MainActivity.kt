@@ -19,6 +19,9 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.graphics.Color
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -103,41 +106,75 @@ class MainActivity : Activity() {
 class SpeedService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
+    private val prefs by lazy {
+        getSharedPreferences("daily_usage", MODE_PRIVATE)
+    }
+
     private var lastTotal = 0L
+    private var todayBytes = 0L
 
     private val updater = object : Runnable {
         override fun run() {
-            val total = TrafficStats.getTotalRxBytes() +
-                    TrafficStats.getTotalTxBytes()
-
-            val speed = if (lastTotal >= 0 && total >= lastTotal) {
-                (total - lastTotal) / 1024.0
+            val total = getTotalTraffic()
+            val delta = if (total >= lastTotal) {
+                total - lastTotal
             } else {
-                0.0
+                0L
             }
 
             lastTotal = total
+            todayBytes += delta
 
-            val value = if (speed >= 1024) {
-                String.format("%.2f MB/s", speed / 1024)
-            } else {
-                String.format("%.1f KB/s", speed)
-            }
+            prefs.edit()
+                .putLong("today_bytes", todayBytes)
+                .apply()
 
-            val manager =
-                getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            val speed = delta / 1024.0 / 1024.0
+            val speedText = String.format(
+                Locale.US, "%.2f MB/s", speed
+            )
 
-            val notification = Notification.Builder(this@SpeedService, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-                .setContentTitle(value)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .build()
-
-            manager.notify(NOTIFICATION_ID, notification)
+            val usageText = formatUsage(todayBytes)
+            updateNotification("$speedText · $usageText today")
 
             handler.postDelayed(this, 1000)
         }
+    }
+
+    private fun getTotalTraffic(): Long {
+        val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+        val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+        return rx + tx
+    }
+
+    private fun getTodayDate(): String {
+        return SimpleDateFormat(
+            "yyyy-MM-dd", Locale.US
+        ).format(Date())
+    }
+
+    private fun formatUsage(bytes: Long): String {
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        return if (gb >= 1.0) {
+            String.format(Locale.US, "%.2f GB", gb)
+        } else {
+            val mb = bytes / (1024.0 * 1024.0)
+            String.format(Locale.US, "%.1f MB", mb)
+        }
+    }
+
+    private fun updateNotification(value: String) {
+        val manager =
+            getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_speed_notification)
+            .setContentTitle(value)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+
+        manager.notify(NOTIFICATION_ID, notification)
     }
 
     override fun onCreate() {
@@ -156,18 +193,29 @@ class SpeedService : Service() {
             manager.createNotificationChannel(channel)
         }
 
-        lastTotal = TrafficStats.getTotalRxBytes() +
-                TrafficStats.getTotalTxBytes()
+        val savedDate = prefs.getString("date", "")
+        val today = getTodayDate()
+
+        todayBytes = if (savedDate == today) {
+            prefs.getLong("today_bytes", 0L)
+        } else {
+            prefs.edit()
+                .putString("date", today)
+                .putLong("today_bytes", 0L)
+                .apply()
+            0L
+        }
+
+        lastTotal = getTotalTraffic()
 
         val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle("0 KB/s")
+            .setSmallIcon(R.drawable.ic_speed_notification)
+            .setContentTitle("0.00 MB/s · ${formatUsage(todayBytes)} today")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
 
         startForeground(NOTIFICATION_ID, notification)
-
         handler.post(updater)
     }
 

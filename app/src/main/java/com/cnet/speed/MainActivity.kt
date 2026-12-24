@@ -106,16 +106,35 @@ class MainActivity : Activity() {
 class SpeedService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
+
     private val prefs by lazy {
         getSharedPreferences("daily_usage", MODE_PRIVATE)
     }
 
     private var lastTotal = 0L
     private var todayBytes = 0L
+    private var currentDate = ""
 
     private val updater = object : Runnable {
         override fun run() {
+
+            val today = getTodayDate()
+
+            // Reset daily usage when date changes
+            if (today != currentDate) {
+                currentDate = today
+                todayBytes = 0L
+
+                prefs.edit()
+                    .putString("date", today)
+                    .putLong("today_bytes", 0L)
+                    .apply()
+
+                lastTotal = getTotalTraffic()
+            }
+
             val total = getTotalTraffic()
+
             val delta = if (total >= lastTotal) {
                 total - lastTotal
             } else {
@@ -129,12 +148,9 @@ class SpeedService : Service() {
                 .putLong("today_bytes", todayBytes)
                 .apply()
 
-            val speed = delta / 1024.0 / 1024.0
-            val speedText = String.format(
-                Locale.US, "%.2f MB/s", speed
-            )
-
+            val speedText = formatSpeed(delta.toDouble())
             val usageText = formatUsage(todayBytes)
+
             updateNotification("$speedText · $usageText today")
 
             handler.postDelayed(this, 1000)
@@ -147,6 +163,16 @@ class SpeedService : Service() {
         return rx + tx
     }
 
+    private fun formatSpeed(bytesPerSecond: Double): String {
+        val kb = bytesPerSecond / 1024.0
+
+        return if (kb >= 1000.0) {
+            String.format(Locale.US, "%.1f MB/s", kb / 1000.0)
+        } else {
+            String.format(Locale.US, "%.0f KB/s", kb)
+        }
+    }
+
     private fun getTodayDate(): String {
         return SimpleDateFormat(
             "yyyy-MM-dd", Locale.US
@@ -155,6 +181,7 @@ class SpeedService : Service() {
 
     private fun formatUsage(bytes: Long): String {
         val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+
         return if (gb >= 1.0) {
             String.format(Locale.US, "%.2f GB", gb)
         } else {
@@ -180,27 +207,26 @@ class SpeedService : Service() {
     override fun onCreate() {
         super.onCreate()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL,
-                "Network Speed",
-                NotificationManager.IMPORTANCE_LOW
-            )
+        val channel = NotificationChannel(
+            CHANNEL,
+            "Network Speed",
+            NotificationManager.IMPORTANCE_LOW
+        )
 
-            val manager =
-                getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val manager =
+            getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 
-            manager.createNotificationChannel(channel)
-        }
+        manager.createNotificationChannel(channel)
+
+        currentDate = getTodayDate()
 
         val savedDate = prefs.getString("date", "")
-        val today = getTodayDate()
 
-        todayBytes = if (savedDate == today) {
+        todayBytes = if (savedDate == currentDate) {
             prefs.getLong("today_bytes", 0L)
         } else {
             prefs.edit()
-                .putString("date", today)
+                .putString("date", currentDate)
                 .putLong("today_bytes", 0L)
                 .apply()
             0L
@@ -210,12 +236,13 @@ class SpeedService : Service() {
 
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_speed_notification)
-            .setContentTitle("0.00 MB/s · ${formatUsage(todayBytes)} today")
+            .setContentTitle("0 KB/s · ${formatUsage(todayBytes)} today")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
 
         startForeground(NOTIFICATION_ID, notification)
+
         handler.post(updater)
     }
 

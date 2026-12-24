@@ -12,6 +12,7 @@ import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.TrafficStats
 import android.os.Build
@@ -225,21 +226,50 @@ class SpeedService : Service() {
     }
 
     private fun createNotification(speed: String): Notification {
+
         val views = RemoteViews(
             packageName,
             R.layout.notification_speed
         )
 
+        val isDarkMode =
+            (resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+        val textColor = if (isDarkMode) {
+            Color.WHITE
+        } else {
+            Color.BLACK
+        }
+
+        val secondaryColor = if (isDarkMode) {
+            Color.LTGRAY
+        } else {
+            Color.DKGRAY
+        }
+
         views.setTextViewText(R.id.speed_text, speed)
+
+        views.setTextColor(R.id.speed_text, textColor)
 
         views.setTextViewText(
             R.id.mobile_text,
             formatUsage(mobileBytes)
         )
 
+        views.setTextColor(R.id.mobile_text, textColor)
+
         views.setTextViewText(
             R.id.wifi_text,
             formatUsage(wifiBytes)
+        )
+
+        views.setTextColor(R.id.wifi_text, textColor)
+
+        views.setTextColor(
+            R.id.today_text,
+            secondaryColor
         )
 
         views.setImageViewResource(

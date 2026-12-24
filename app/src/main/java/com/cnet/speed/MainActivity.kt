@@ -24,9 +24,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.graphics.Color
-import java.text.SimpleDateFormat
+import android.widget.RemoteViews
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -91,13 +90,6 @@ class MainActivity : Activity() {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    override fun onResume() {
-        super.onResume()
-
-        // Return to the app after enabling Usage Access.
-        // User can tap Enable Speed Display again.
-    }
-
     private fun startSpeedService() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -146,11 +138,8 @@ class SpeedService : Service() {
     private var mobileBytes = 0L
     private var wifiBytes = 0L
 
-    private var usageMessage = "Loading usage..."
-
     private val updater = object : Runnable {
         override fun run() {
-
             val total = getTotalTraffic()
 
             val delta = if (total >= lastTotal) {
@@ -161,14 +150,16 @@ class SpeedService : Service() {
 
             lastTotal = total
 
-            val speedText = formatSpeed(delta.toDouble())
-
-            updateNotification(
-                "$speedText  📶 ${formatUsage(mobileBytes)}  " +
-                "Wi-Fi ${formatUsage(wifiBytes)}  Today"
-            )
+            updateNotification(formatSpeed(delta.toDouble()))
 
             handler.postDelayed(this, 1000)
+        }
+    }
+
+    private val usageUpdater = object : Runnable {
+        override fun run() {
+            refreshDailyUsage()
+            handler.postDelayed(this, 60_000)
         }
     }
 
@@ -211,10 +202,8 @@ class SpeedService : Service() {
                 mobileBytes = mobile.rxBytes + mobile.txBytes
                 wifiBytes = wifi.rxBytes + wifi.txBytes
 
-                usageMessage = "Usage updated"
-
             } catch (e: Exception) {
-                usageMessage = "Usage unavailable"
+                // Keep the last successfully retrieved values.
             }
         }
     }
@@ -240,18 +229,49 @@ class SpeedService : Service() {
         }
     }
 
-    private fun updateNotification(value: String) {
-        val manager =
-            getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+    private fun createNotification(speed: String): Notification {
+        val views = RemoteViews(
+            packageName,
+            R.layout.notification_speed
+        )
 
-        val notification = Notification.Builder(this, CHANNEL)
+        views.setTextViewText(R.id.speed_text, speed)
+        views.setTextViewText(
+            R.id.mobile_text,
+            formatUsage(mobileBytes)
+        )
+        views.setTextViewText(
+            R.id.wifi_text,
+            formatUsage(wifiBytes)
+        )
+
+        views.setImageViewResource(
+            R.id.mobile_icon,
+            R.drawable.ic_mobile_data
+        )
+
+        views.setImageViewResource(
+            R.id.wifi_icon,
+            R.drawable.ic_wifi_usage
+        )
+
+        return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_speed_notification)
-            .setContentTitle(value)
+            .setCustomContentView(views)
+            .setCustomBigContentView(views)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .build()
+    }
 
-        manager.notify(NOTIFICATION_ID, notification)
+    private fun updateNotification(speed: String) {
+        val manager =
+            getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+
+        manager.notify(
+            NOTIFICATION_ID,
+            createNotification(speed)
+        )
     }
 
     override fun onCreate() {
@@ -272,28 +292,17 @@ class SpeedService : Service() {
 
         startForeground(
             NOTIFICATION_ID,
-            Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_speed_notification)
-                .setContentTitle("Loading network usage...")
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .build()
+            createNotification("0 KB/s")
         )
 
         refreshDailyUsage()
         handler.post(updater)
-
-        // Refresh historical usage every 60 seconds.
-        handler.postDelayed(object : Runnable {
-            override fun run() {
-                refreshDailyUsage()
-                handler.postDelayed(this, 60_000)
-            }
-        }, 60_000)
+        handler.postDelayed(usageUpdater, 60_000)
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(updater)
+        handler.removeCallbacks(usageUpdater)
         executor.shutdown()
         super.onDestroy()
     }

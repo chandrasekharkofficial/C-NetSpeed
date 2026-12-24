@@ -218,15 +218,10 @@ class SpeedService : Service() {
         }
     }
 
+    // Always display usage in GB.
     private fun formatUsage(bytes: Long): String {
         val gb = bytes / (1024.0 * 1024.0 * 1024.0)
-
-        return if (gb >= 1.0) {
-            String.format(Locale.US, "%.2f GB", gb)
-        } else {
-            val mb = bytes / (1024.0 * 1024.0)
-            String.format(Locale.US, "%.1f MB", mb)
-        }
+        return String.format(Locale.US, "%.2f GB", gb)
     }
 
     private fun createNotification(speed: String): Notification {

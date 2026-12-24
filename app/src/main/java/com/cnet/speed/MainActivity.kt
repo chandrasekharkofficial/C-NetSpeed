@@ -236,10 +236,12 @@ class SpeedService : Service() {
         )
 
         views.setTextViewText(R.id.speed_text, speed)
+
         views.setTextViewText(
             R.id.mobile_text,
             formatUsage(mobileBytes)
         )
+
         views.setTextViewText(
             R.id.wifi_text,
             formatUsage(wifiBytes)

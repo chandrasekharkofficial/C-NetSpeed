@@ -8,15 +8,15 @@
     android:background="@android:color/transparent">
 
     <TextView
-        android:id="@+id/speed_text"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="2 KB/s"
-        android:textColor="#FFFFFF"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:maxLines="1"
-        android:includeFontPadding="false"/>
+    android:id="@+id/today_text"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginStart="6dp"
+    android:text="Today"
+    android:textColor="#BBBBBB"
+    android:textSize="10sp"
+    android:maxLines="1"
+    android:includeFontPadding="false"/>
 
     <ImageView
         android:id="@+id/mobile_icon"

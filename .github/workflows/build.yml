@@ -24,6 +24,11 @@ jobs:
         run: |
           npm install
           npm run build
+      
+      - name: Copy Vue files to Android
+        run: |
+          mkdir -p app/src/main/assets/www
+          cp -r web/dist/. app/src/main/assets/www/
 
       - name: Setup JDK
         uses: actions/setup-java@v4
